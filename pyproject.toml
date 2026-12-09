@@ -49,7 +49,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
-    "ruff==0.17.6",  # same version as CI, so formatting matches
+    "ruff==0.17.6",  # exact pin: CI lint installs this, so formatting matches
 ]
 
 [project.urls]
