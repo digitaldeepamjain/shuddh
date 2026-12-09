@@ -1,0 +1,87 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "shuddh"
+dynamic = ["version"]
+description = "Correct Hindi (Devanagari) text on images: matras and conjuncts that render right, auto-fit thumbnails, and a checker for broken Hindi text."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT AND OFL-1.1"
+license-files = ["LICENSE", "src/shuddh/fonts/OFL.txt"]
+authors = [{ name = "shuddh contributors" }]
+keywords = [
+    "hindi",
+    "devanagari",
+    "indic",
+    "unicode",
+    "text-rendering",
+    "harfbuzz",
+    "pillow",
+    "thumbnail",
+    "matra",
+    "marathi",
+    "sanskrit",
+    "nepali",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Natural Language :: Hindi",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Text Processing :: Fonts",
+    "Topic :: Text Processing :: Linguistic",
+]
+dependencies = [
+    "Pillow>=10.0",
+    "uharfbuzz>=0.50",
+    "freetype-py>=2.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff==0.17.6",  # same version as CI, so formatting matches
+]
+
+[project.urls]
+Homepage = "https://github.com/digitaldeepamjain/shuddh"
+Issues = "https://github.com/digitaldeepamjain/shuddh/issues"
+Changelog = "https://github.com/digitaldeepamjain/shuddh/blob/main/CHANGELOG.md"
+
+[project.scripts]
+shuddh = "shuddh.cli:main"
+
+[tool.hatch.version]
+path = "src/shuddh/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/shuddh"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/shuddh",
+    "tests",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

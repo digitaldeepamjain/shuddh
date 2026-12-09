@@ -1,0 +1,35 @@
+name: Bug report
+description: Text that renders wrong, a wrong check result, or an error
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting this. You can write in Hindi too (हिंदी में भी लिख सकते हैं).
+  - type: textarea
+    id: text
+    attributes:
+      label: The text
+      description: Copy and paste the exact text, so we get the same characters.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened, and what did you expect?
+      description: A screenshot of the output image helps a lot.
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: The command or code you ran
+      placeholder: shuddh render "..." -o out.jpg --font "..."
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `shuddh doctor`
+      render: text
+    validations:
+      required: true

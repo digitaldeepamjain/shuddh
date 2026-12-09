@@ -1,0 +1,28 @@
+name: Support a script or language
+description: Help add Gujarati, Bengali, Tamil or another script, or rules for a Devanagari language
+labels: ["new script", "help wanted"]
+body:
+  - type: input
+    id: script
+    attributes:
+      label: Script or language
+      placeholder: Gujarati
+    validations:
+      required: true
+  - type: textarea
+    id: mistakes
+    attributes:
+      label: Common typing mistakes
+      description: Examples of wrong text and the correct text, one per line.
+      render: text
+  - type: textarea
+    id: fonts
+    attributes:
+      label: Fonts to test with
+      description: Free (open-licensed) fonts are best, because tests can use them.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I can help write the tables and the tests

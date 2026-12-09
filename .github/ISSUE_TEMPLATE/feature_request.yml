@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest something shuddh should do
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Describe the problem first, before a solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could shuddh help?
+  - type: textarea
+    id: examples
+    attributes:
+      label: Example text or images
