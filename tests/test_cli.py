@@ -127,3 +127,76 @@ def test_version(capsys):
     with pytest.raises(SystemExit):
         main(["--version"])
     assert __version__ in capsys.readouterr().out
+
+
+def test_batch_matches_render_with_overrides_and_defaults(tmp_path, capsys):
+    source = tmp_path / "episodes.csv"
+    source.write_text(
+        'text,output,bg,highlight\n"नमस्ते, *दुनिया*",one.png,#102030,#00FFFF\n*किताब*,more/two.png,,\n',
+        encoding="utf-8-sig",
+    )
+    out = tmp_path / "thumbnails"
+    defaults = ["--size", "320x180", "--bg", "#101828", "--highlight", "#FFD60A", "--shadow"]
+    assert main(["batch", str(source), "--out", str(out), *defaults]) == 0
+    assert capsys.readouterr().err == ""
+    expected = tmp_path / "expected.png"
+    overrides = ["--bg", "#102030", "--highlight", "#00FFFF"]
+    assert main(["render", "नमस्ते, *दुनिया*", "-o", str(expected), *defaults, *overrides]) == 0
+    assert (out / "one.png").read_bytes() == expected.read_bytes()
+    assert main(["render", "*किताब*", "-o", str(expected), *defaults]) == 0
+    assert (out / "more/two.png").read_bytes() == expected.read_bytes()
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_batch_checks_each_title_like_render(tmp_path, capsys, strict):
+    source = tmp_path / "episodes.csv"
+    source.write_text("text,output\nिकताब,error.png\nराम|,warning.png\nकिताब,ok.jpg\n", encoding="utf-8")
+    args = ["batch", str(source), "--out", str(tmp_path), "--size", "320x180"]
+    if strict:
+        args.append("--strict")
+    assert main(args) == (1 if strict else 0)
+    err = capsys.readouterr().err
+    assert "row 2:" in err and "orphan-vowel-sign" in err
+    assert "row 3:" in err and "pipe-as-danda" in err
+    assert (tmp_path / "error.png").exists() == (not strict)
+    assert (tmp_path / "warning.png").exists()
+    assert (tmp_path / "ok.jpg").exists()
+
+
+def test_batch_continues_after_bad_rows(tmp_path, capsys):
+    source = tmp_path / "episodes.csv"
+    source.write_text(
+        'text,output,bg,highlight\n"एक\nदो",first.png,,\n'
+        "क,,,#FFFFFF\n,empty.png,,\nक,../escape.png,,\nक,bad.png,missing.jpg,\n"
+        "*क*,color.png,,not-a-colour\nक,extra.png,,,extra\n"
+        '"क"oops,broken.png,,\nक,last.png,,\n',
+        encoding="utf-8",
+    )
+    out = tmp_path / "thumbnails"
+    assert main(["batch", str(source), "--out", str(out), "--size", "320x180"]) == 1
+    err = capsys.readouterr().err
+    for number in range(4, 11):
+        assert f"row {number}:" in err
+    assert not (tmp_path / "escape.png").exists()
+    assert {p.name for p in out.iterdir()} == {"first.png", "last.png"}
+
+
+def test_batch_requires_text_and_output_headers(tmp_path, capsys):
+    source = tmp_path / "episodes.csv"
+    source.write_text("text,bg\nक,red\n", encoding="utf-8")
+    assert main(["batch", str(source), "--out", str(tmp_path)]) == 1
+    assert "text and output" in capsys.readouterr().err
+
+
+def test_batch_rejects_symlink_outside_output_directory(tmp_path, capsys):
+    out = tmp_path / "thumbnails"
+    out.mkdir()
+    try:
+        (out / "link").symlink_to(tmp_path, target_is_directory=True)
+    except OSError:
+        pytest.skip("cannot create a directory symlink")
+    source = tmp_path / "episodes.csv"
+    source.write_text("output,text\nlink/escape.png,क\n", encoding="utf-8")
+    assert main(["batch", str(source), "--out", str(out)]) == 1
+    assert "inside --out" in capsys.readouterr().err
+    assert not (tmp_path / "escape.png").exists()
