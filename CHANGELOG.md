@@ -11,5 +11,5 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `check` with 21 rules for Devanagari text, messages in English and Hindi, and font checks for missing glyphs and dotted circles.
 - `fix` for the safe repairs, including ि typed in legacy (Kruti Dev) order.
 - `aksharas` to split text into aksharas.
-- The `shuddh` command: `check`, `fix`, `render`, `fonts` and `doctor`.
+- The `shuddh` command: `check`, `fix`, `render`, `batch` (one image per CSV row), `fonts` and `doctor`.
 - Bundled Mukta fonts (Regular, Bold, ExtraBold) under the SIL Open Font License 1.1.

@@ -1,8 +1,9 @@
-"""Command line interface: ``shuddh check | fix | render | fonts | doctor``."""
+"""Command line interface: ``shuddh check | fix | render | batch | fonts | doctor``."""
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import platform
 import sys
@@ -11,7 +12,7 @@ from pathlib import Path
 
 from shuddh import __version__
 from shuddh.checker import ERROR, INFO, WARNING, Issue, check, fix, has_errors
-from shuddh.fonts import FontNotFoundError, find_fonts, load_font
+from shuddh.fonts import Font, FontNotFoundError, find_fonts, load_font
 from shuddh.render import ALIGNS, PRESETS, VALIGNS, Shadow, canvas, draw_text, image_size
 
 
@@ -110,31 +111,32 @@ def cmd_render(args, parser) -> int:
     text = _read_text(args, parser)
     try:
         font = load_font(args.font, weight=args.weight)
-    except (FontNotFoundError, ValueError) as exc:
+        return _render_image(args, text, font, Path(args.output))
+    except (FontNotFoundError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
+
+def _render_image(args, text: str, font: Font, out: Path, prefix: str = "") -> int:
     if not args.no_check:
         checked = text.replace("*", "") if args.highlight else text
         issues = check(checked, font)
         if issues:
+            if prefix:
+                print(f"{prefix}{out}", file=sys.stderr)
             _print_issues(checked, issues, args.hindi, sys.stderr)
             print(_summary(issues, args.hindi), file=sys.stderr)
         if args.strict and has_errors(issues):
             print("Not rendering because of the errors above (--strict).", file=sys.stderr)
             return 1
 
-    try:
-        image = canvas(
-            image_size(args.size),
-            background=args.bg,
-            gradient=args.gradient,
-            gradient_direction=args.direction,
-            overlay=args.overlay,
-        )
-    except (FileNotFoundError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
+    image = canvas(
+        image_size(args.size),
+        background=args.bg,
+        gradient=args.gradient,
+        gradient_direction=args.direction,
+        overlay=args.overlay,
+    )
     box = args.box
     if box is None:
         mx, my = round(image.width * args.padding), round(image.height * args.padding)
@@ -157,7 +159,6 @@ def cmd_render(args, parser) -> int:
         line_spacing=args.line_spacing,
         language=args.language,
     )
-    out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)
     suffix = out.suffix.lower()
     if suffix in (".jpg", ".jpeg"):
@@ -167,13 +168,73 @@ def cmd_render(args, parser) -> int:
     else:
         image.save(out)
     if not layout.fits:
-        print("warning: the text does not fit the box even at --min-size; it may be cut off.", file=sys.stderr)
+        print(f"{prefix}warning: the text does not fit the box even at --min-size; it may be cut off.", file=sys.stderr)
     lines = len(layout.lines)
     print(
         f"Saved {out} ({image.width}x{image.height}, {font.name} {layout.font_size:.0f}px, "
         f"{lines} line{'s' if lines != 1 else ''})"
     )
     return 0
+
+
+def _batch_output(directory: Path, name: str) -> Path:
+    path = Path(name)
+    out = directory / path
+    if path.anchor or ".." in path.parts or not out.resolve().is_relative_to(directory.resolve()):
+        raise ValueError("output must be a relative path inside --out")
+    if out.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
+        raise ValueError(f"expected a .jpg, .png or .webp output, got {name!r}")
+    return out
+
+
+def _render_row(args, row: dict[str, str], font: Font, prefix: str) -> int:
+    text = row.get("text", "")
+    name = row.get("output", "").strip()
+    if not text.strip() or not name:
+        raise ValueError("text and output are required")
+    out = _batch_output(args.out, name)
+    options = argparse.Namespace(**vars(args))
+    options.bg = row.get("bg", "").strip() or args.bg
+    options.highlight = row.get("highlight", "").strip() or args.highlight
+    return _render_image(options, text, font, out, prefix)
+
+
+def cmd_batch(args, parser) -> int:
+    failed = False
+    try:
+        font = load_font(args.font, weight=args.weight)
+        with args.csv.open(encoding="utf-8-sig", newline="") as source:
+            rows = csv.reader(source, strict=True)
+            header = next(rows, [])
+            if not {"text", "output"}.issubset(header) or len(set(header)) != len(header):
+                raise ValueError("expected unique CSV headers including text and output")
+
+            while True:
+                # Use the starting line even when a quoted title spans several lines.
+                prefix = f"row {rows.line_num + 1}: "
+                try:
+                    fields = next(rows, None)
+                except csv.Error as exc:
+                    print(f"{prefix}error: {exc}", file=sys.stderr)
+                    failed = True
+                    continue
+                if fields is None:
+                    break
+                if not fields:
+                    continue
+                try:
+                    if len(fields) > len(header):
+                        raise ValueError("more fields than column names")
+                    row = dict(zip(header, fields, strict=False))
+                    if _render_row(args, row, font, prefix):
+                        failed = True
+                except (OSError, ValueError, RuntimeError) as exc:
+                    print(f"{prefix}error: {exc}", file=sys.stderr)
+                    failed = True
+    except (csv.Error, FontNotFoundError, OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return int(failed)
 
 
 def cmd_fonts(args, parser) -> int:
@@ -229,34 +290,7 @@ def cmd_doctor(args, parser) -> int:
 # ------------------------------------------------------------------ parser
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="shuddh",
-        description="Correct Hindi (Devanagari) text on images, and a checker for broken Hindi text.",
-    )
-    parser.add_argument("--version", action="version", version=f"shuddh {__version__}")
-    sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
-
-    def text_args(p):
-        p.add_argument("text", nargs="?", help="the text, or '-' to read standard input")
-        p.add_argument("-f", "--file", help="read the text from a UTF-8 file")
-
-    p = sub.add_parser("check", help="find Hindi text that will render wrong")
-    text_args(p)
-    p.add_argument("--font", help="also check that this font (name or file) can draw the text")
-    p.add_argument("--json", action="store_true", help="print the issues as JSON")
-    p.add_argument("--hindi", "--hi", action="store_true", help="messages in Hindi")
-    p.add_argument("--strict", action="store_true", help="exit with 1 on warnings too")
-    p.set_defaults(func=cmd_check)
-
-    p = sub.add_parser("fix", help="fix the safe problems and print the result")
-    text_args(p)
-    p.add_argument("-o", "--output", help="write the fixed text to this file")
-    p.set_defaults(func=cmd_fix)
-
-    p = sub.add_parser("render", help="make an image (thumbnail, poster) with the text")
-    text_args(p)
-    p.add_argument("-o", "--output", required=True, help="output image: .jpg, .png or .webp")
+def _render_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("--size", default="youtube", help=f"WIDTHxHEIGHT or a preset: {', '.join(PRESETS)}")
     p.add_argument("--font", help="font name or file (default: bundled Mukta)")
     p.add_argument(
@@ -286,7 +320,44 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-check", action="store_true", help="do not check the text first")
     p.add_argument("--strict", action="store_true", help="do not render if the check finds errors")
     p.add_argument("--hindi", "--hi", action="store_true", help="check messages in Hindi")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="shuddh",
+        description="Correct Hindi (Devanagari) text on images, and a checker for broken Hindi text.",
+    )
+    parser.add_argument("--version", action="version", version=f"shuddh {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    def text_args(p):
+        p.add_argument("text", nargs="?", help="the text, or '-' to read standard input")
+        p.add_argument("-f", "--file", help="read the text from a UTF-8 file")
+
+    p = sub.add_parser("check", help="find Hindi text that will render wrong")
+    text_args(p)
+    p.add_argument("--font", help="also check that this font (name or file) can draw the text")
+    p.add_argument("--json", action="store_true", help="print the issues as JSON")
+    p.add_argument("--hindi", "--hi", action="store_true", help="messages in Hindi")
+    p.add_argument("--strict", action="store_true", help="exit with 1 on warnings too")
+    p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("fix", help="fix the safe problems and print the result")
+    text_args(p)
+    p.add_argument("-o", "--output", help="write the fixed text to this file")
+    p.set_defaults(func=cmd_fix)
+
+    p = sub.add_parser("render", help="make an image (thumbnail, poster) with the text")
+    text_args(p)
+    p.add_argument("-o", "--output", required=True, help="output image: .jpg, .png or .webp")
+    _render_options(p)
     p.set_defaults(func=cmd_render)
+
+    p = sub.add_parser("batch", help="make one image per CSV row using render options as defaults")
+    p.add_argument("csv", type=Path, help="UTF-8 CSV with text, output and optional bg and highlight columns")
+    p.add_argument("--out", type=Path, required=True, help="directory for the output images")
+    _render_options(p)
+    p.set_defaults(func=cmd_batch)
 
     p = sub.add_parser("fonts", help="list fonts that can draw Devanagari")
     p.add_argument("--no-system", action="store_true", help="only the bundled fonts")

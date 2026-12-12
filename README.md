@@ -54,6 +54,16 @@ shuddh render "सिर्फ़ ५ मिनट में *पाइथन* �
 
 Useful options: `--size youtube-4k` (or `square`, `story`, `podcast`, `1920x1080`), `--bg photo.jpg --overlay 0.4`, `--font "Nirmala UI Bold"`, `--align left`, `--box X,Y,W,H`. Run `shuddh render --help` for all of them. `render` checks the text first and prints any problems; add `--strict` to refuse to render text with errors.
 
+Make one thumbnail per episode with `shuddh batch episodes.csv --out thumbnails/ --highlight "#FFD60A"`. Save `episodes.csv` as UTF-8 (with or without a BOM):
+
+```csv
+text,output,bg,highlight
+"नमस्ते, *दुनिया*",01.jpg,#101828,
+*पाइथन* सीखें,02.png,,#00FFFF
+```
+
+`text` and `output` are required. Give each image a path relative to `--out`. The optional `bg` and `highlight` columns override the `render` options for that row; blank cells keep the command-line defaults. Like `render`, `batch` reports text problems and `--strict` skips images with errors, not warnings. If a row fails, `batch` reports its row number, continues with the other rows and exits with 1.
+
 Check text before you publish it:
 
 ```console
